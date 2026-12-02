@@ -1,6 +1,6 @@
 {
   "name": "mimium-web-component",
-  "version": "4.0.5",
+  "version": "4.1.3",
   "description": "mimium editor web component",
   "type": "module",
   "main": "./dist/mimium-web-component.js",
