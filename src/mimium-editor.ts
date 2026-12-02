@@ -275,18 +275,28 @@ function injectComponentStyles() {
   document.head.appendChild(style);
 }
 
+type SetupOptions = { libBaseUrl?: string; moduleBaseUrl?: string };
+
+type MimiumWebAudioModule = {
+  setupMimiumAudioWorklet: (
+    ctx: AudioContext,
+    src: string,
+    processorUrl: string,
+    options?: SetupOptions,
+  ) => Promise<MimiumProcessorNode>;
+  /** Hot-swaps the program with state migration. Absent in older versions. */
+  updateMimiumAudioWorklet?: (
+    node: MimiumProcessorNode,
+    src: string,
+    options?: SetupOptions,
+  ) => Promise<void>;
+  preloadMimiumLibCache?: (opts: { libBaseUrl: string }) => Promise<void>;
+};
+
 export class MimiumEditorElement extends HTMLElement {
   private resolvedProcessorModuleUrl: string | null = null;
   private resolvedProcessorModuleBlobUrl: string | null = null;
-  private mimiumWebAudioModule: {
-    setupMimiumAudioWorklet: (
-      ctx: AudioContext,
-      src: string,
-      processorUrl: string,
-      options?: { libBaseUrl?: string; moduleBaseUrl?: string },
-    ) => Promise<MimiumProcessorNode>;
-    preloadMimiumLibCache?: (opts: { libBaseUrl: string }) => Promise<void>;
-  } | null = null;
+  private mimiumWebAudioModule: MimiumWebAudioModule | null = null;
   private editorContainer: HTMLDivElement | null = null;
   private monacoEditor: monaco.editor.IStandaloneCodeEditor | null = null;
   private audioContext: AudioContext | null = null;
@@ -569,15 +579,9 @@ export class MimiumEditorElement extends HTMLElement {
     const nativeTextEncoder = globalThis.TextEncoder;
     const nativeTextDecoder = globalThis.TextDecoder;
 
-    const loaded = (await import("@mimium/mimium-webaudio")) as {
-      setupMimiumAudioWorklet: (
-        ctx: AudioContext,
-        src: string,
-        processorUrl: string,
-        options?: { libBaseUrl?: string; moduleBaseUrl?: string },
-      ) => Promise<MimiumProcessorNode>;
-      preloadMimiumLibCache?: (opts: { libBaseUrl: string }) => Promise<void>;
-    };
+    const loaded = (await import(
+      "@mimium/mimium-webaudio"
+    )) as MimiumWebAudioModule;
 
     if (nativeTextEncoder) globalThis.TextEncoder = nativeTextEncoder;
     if (nativeTextDecoder) globalThis.TextDecoder = nativeTextDecoder;
@@ -726,6 +730,26 @@ export class MimiumEditorElement extends HTMLElement {
     this.setStatus("Updating...", true);
 
     try {
+      const mimiumWebAudio = await this.loadMimiumWebAudioModule();
+      if (mimiumWebAudio.updateMimiumAudioWorklet) {
+        // Swap the program inside the running node so that internal states
+        // (delay lines, phases, etc.) are kept, as on the native backend.
+        await this.preloadLibCacheIfAvailable();
+        await this.withTimeout(
+          mimiumWebAudio.updateMimiumAudioWorklet(
+            currentNode,
+            src,
+            this.getSetupOptions(),
+          ),
+          MimiumEditorElement.COMPILE_TIMEOUT_MS,
+          "mimium update",
+        );
+        this.setStatus("Code updated", true);
+        this.setError(null);
+        this.dispatchEvent(new CustomEvent("update", { detail: { src } }));
+        return;
+      }
+
       const nextNode = await this.createCompiledNode(this.audioContext, src);
 
       if (this.microphone && nextNode.numberOfInputs > 0) {
