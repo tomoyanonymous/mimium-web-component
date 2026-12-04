@@ -166,6 +166,7 @@ const mimiumTokens: monaco.languages.IMonarchLanguage = {
     "<<=",
     ">>=",
     "|>",
+    "||>",
     "@",
   ],
 
@@ -200,8 +201,8 @@ const mimiumTokens: monaco.languages.IMonarchLanguage = {
       // Whitespace
       { include: "@whitespace" },
 
-      // Pipe operator |> (must come before generic @symbols rule)
-      [/\|>/, "keyword.operator"],
+      // Pipe operator |> and macro pipe operator ||> (must come before generic @symbols rule)
+      [/\|\|?>/, "keyword.operator"],
 
       // Delimiters
       [/[{}()[\]]/, "@brackets"],

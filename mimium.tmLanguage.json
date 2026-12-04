@@ -94,7 +94,7 @@
 		},
 		{
 			"comment": "Miscellaneous operator",
-			"match": "(:|\\|>)",
+			"match": "(:|\\|\\|?>)",
 			"name": "keyword.operator.misc.mimium"
 		},
 		{
